@@ -1,0 +1,49 @@
+# СУБД для ЛР5: PostgreSQL у Docker.
+#
+#   docker compose up -d                    - запустити БД (при першому запуску виконуються скрипти з db/)
+#   docker compose --profile admin up -d    - БД + pgAdmin (веб-IDE для СУБД): http://localhost:5050
+#   docker compose down                     - зупинити (дані зберігаються у volume)
+#   docker compose down -v                  - зупинити і видалити дані (наступний запуск створить БД заново)
+#
+# Скидання тестових даних без перестворення контейнера:
+#   docker compose exec db psql -U dating -d dating -f /docker-entrypoint-initdb.d/02-data.sql
+
+services:
+  db:
+    image: postgres:17-alpine
+    container_name: dating-db
+    environment:
+      POSTGRES_DB: dating
+      POSTGRES_USER: dating
+      POSTGRES_PASSWORD: dating
+    ports:
+      - "5432:5432"
+    volumes:
+      - dating-data:/var/lib/postgresql/data
+      # Скрипти виконуються лише при першому запуску (коли volume порожній): спочатку схема, потім дані
+      - ./db:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dating -d dating"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  pgadmin:
+    image: dpage/pgadmin4:9
+    container_name: dating-pgadmin
+    profiles: ["admin"]
+    environment:
+      PGADMIN_DEFAULT_EMAIL: admin@example.com
+      PGADMIN_DEFAULT_PASSWORD: admin
+      PGADMIN_CONFIG_SERVER_MODE: "False"
+      PGADMIN_CONFIG_MASTER_PASSWORD_REQUIRED: "False"
+    ports:
+      - "5050:80"
+    volumes:
+      - ./pgadmin/servers.json:/pgadmin4/servers.json:ro
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  dating-data:
